@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+<meta name="theme-color" content="#1a1410">
+<title>Controle de Retenção</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+  :root{
+    --bg-0:#15110d;
+    --bg-1:#1f1812;
+    --bg-2:#2a2018;
+    --line:#3a2e22;
+    --paper:#f4ead8;
+    --paper-dim:#c9bba3;
+    --ok:#3fae5c;
+    --ok-glow:#2e8f47;
+    --warn:#ffb52e;
+    --crit:#ff5a36;
+    --crit-glow:#ff2d12;
+    --accent:#ffd23f;
+    --font-display: 'Archivo Black', 'Arial Black', sans-serif;
+    --font-mono: 'Roboto Mono', 'Courier New', monospace;
+    --font-body: -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    background:
+      radial-gradient(ellipse at 50% -10%, #2f2419 0%, var(--bg-0) 60%);
+    color:var(--paper);
+    font-family:var(--font-body);
+    overscroll-behavior:none;
+    min-height:100vh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  #app{max-width:560px; margin:0 auto; padding:0 16px 100px;}
+
+  /* ---------- HEADER ---------- */
+  header{
+    position:sticky; top:0; z-index:20;
+    background:linear-gradient(180deg, var(--bg-0) 80%, transparent);
+    padding:18px 16px 10px;
+    margin:0 -16px;
+  }
+  .brand{
+    display:flex; align-items:baseline; justify-content:space-between;
+    margin-bottom:2px;
+  }
+  .brand h1{
+    font-family:var(--font-display);
+    font-size:22px; letter-spacing:0.5px;
+    margin:0; color:var(--paper);
+    text-transform:uppercase;
+  }
+  .brand .clock{
+    font-family:var(--font-mono); font-size:15px; color:var(--paper-dim);
+    letter-spacing:1px;
+  }
+  .subtitle{font-size:12.5px; color:var(--paper-dim); margin:0;}
+
+  .stat-row{display:flex; gap:8px; margin-top:14px;}
+  .stat{
+    flex:1; background:var(--bg-1); border:1px solid var(--line);
+    border-radius:10px; padding:8px 10px; text-align:center;
+  }
+  .stat .n{font-family:var(--font-display); font-size:20px; line-height:1;}
+  .stat .l{font-size:10px; color:var(--paper-dim); text-transform:uppercase; letter-spacing:0.5px; margin-top:3px;}
+  .stat.ok .n{color:var(--ok);}
+  .stat.warn .n{color:var(--warn);}
+  .stat.crit .n{color:var(--crit);}
+
+  /* ---------- ADD BUTTON ---------- */
+  .add-btn{
+    width:100%; margin-top:14px;
+    background:var(--accent); color:#1a1410;
+    border:none; border-radius:12px;
+    font-family:var(--font-display); font-size:15px;
+    padding:14px; letter-spacing:0.3px;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    box-shadow:0 4px 0 #c79b1a;
+  }
+  .add-btn:active{transform:translateY(2px); box-shadow:0 2px 0 #c79b1a;}
+
+  /* ---------- LIST ---------- */
+  .list{margin-top:18px; display:flex; flex-direction:column; gap:10px;}
+  .empty{
+    text-align:center; padding:50px 20px; color:var(--paper-dim);
+  }
+  .empty .big{font-size:40px; display:block; margin-bottom:10px;}
+  .empty p{margin:4px 0; font-size:14px;}
+
+  .card{
+    position:relative; overflow:hidden;
+    background:var(--bg-1); border:1px solid var(--line);
+    border-radius:14px; padding:14px 14px 14px 16px;
+    display:flex; align-items:center; gap:12px;
+  }
+  .card::before{
+    content:''; position:absolute; left:0; top:0; bottom:0; width:5px;
+    background:var(--ok);
+  }
+  .card.warn::before{background:var(--warn);}
+  .card.crit::before{background:var(--crit); animation:pulse-bar 1s infinite;}
+  .card.crit{animation:shake 0.4s infinite;}
+  @keyframes pulse-bar{0%,100%{opacity:1;}50%{opacity:0.4;}}
+  @keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-2px);}75%{transform:translateX(2px);}}
+
+  .card .info{flex:1; min-width:0;}
+  .card .name{font-size:16px; font-weight:700; color:var(--paper); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .card .meta{font-size:11.5px; color:var(--paper-dim); margin-top:2px;}
+
+  .card .timer{
+    font-family:var(--font-mono); font-size:22px; font-weight:700;
+    min-width:78px; text-align:right; color:var(--ok);
+  }
+  .card.warn .timer{color:var(--warn);}
+  .card.crit .timer{color:var(--crit);}
+
+  .card .del{
+    background:none; border:none; color:var(--paper-dim);
+    font-size:20px; padding:4px 2px; line-height:1; opacity:0.6;
+  }
+
+  /* ---------- MODAL: novo alarme ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(10,8,6,0.78);
+    display:flex; align-items:flex-end; justify-content:center;
+    z-index:100; opacity:0; pointer-events:none; transition:opacity .2s;
+  }
+  .overlay.show{opacity:1; pointer-events:auto;}
+  .sheet{
+    background:var(--bg-1); border-radius:20px 20px 0 0;
+    width:100%; max-width:560px; padding:20px 18px calc(20px + env(safe-area-inset-bottom));
+    transform:translateY(100%); transition:transform .25s ease;
+    border-top:1px solid var(--line);
+    max-height:88vh; overflow-y:auto;
+  }
+  .overlay.show .sheet{transform:translateY(0);}
+  .sheet h2{font-family:var(--font-display); font-size:18px; margin:0 0 14px; text-transform:uppercase;}
+
+  .field-label{font-size:12px; color:var(--paper-dim); text-transform:uppercase; letter-spacing:0.5px; margin:14px 0 8px;}
+  input[type=text]{
+    width:100%; background:var(--bg-2); border:1px solid var(--line);
+    border-radius:10px; padding:13px 14px; color:var(--paper);
+    font-size:16px; font-family:var(--font-body);
+  }
+  input[type=text]:focus{outline:2px solid var(--accent);}
+
+  .presets{display:flex; flex-wrap:wrap; gap:8px;}
+  .preset-btn{
+    background:var(--bg-2); border:1px solid var(--line); color:var(--paper);
+    border-radius:10px; padding:11px 14px; font-size:14px; font-weight:600;
+    font-family:var(--font-mono);
+  }
+  .preset-btn.active{background:var(--accent); color:#1a1410; border-color:var(--accent);}
+
+  .manual-row{display:flex; align-items:center; gap:10px; margin-top:8px;}
+  .manual-row input[type=number]{
+    width:90px; background:var(--bg-2); border:1px solid var(--line);
+    border-radius:10px; padding:13px 14px; color:var(--paper); font-size:16px;
+    font-family:var(--font-mono);
+  }
+  .manual-row span{color:var(--paper-dim); font-size:14px;}
+
+  .sheet-actions{display:flex; gap:10px; margin-top:22px;}
+  .btn-secondary, .btn-primary{
+    flex:1; border:none; border-radius:12px; padding:14px;
+    font-family:var(--font-display); font-size:14px; letter-spacing:0.3px;
+  }
+  .btn-secondary{background:var(--bg-2); color:var(--paper-dim); border:1px solid var(--line);}
+  .btn-primary{background:var(--accent); color:#1a1410; box-shadow:0 4px 0 #c79b1a;}
+  .btn-primary:active{transform:translateY(2px); box-shadow:0 2px 0 #c79b1a;}
+  .btn-primary:disabled{opacity:0.4;}
+
+  /* ---------- ALARME TELA CHEIA ---------- */
+  .alarm-screen{
+    position:fixed; inset:0; z-index:200;
+    background:var(--crit);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:30px;
+    animation:flash-bg 0.6s infinite;
+  }
+  @keyframes flash-bg{0%,100%{background:var(--crit);}50%{background:#9c1d0d;}}
+  .alarm-screen .ico{font-size:60px; margin-bottom:10px; animation:ring 0.5s infinite;}
+  @keyframes ring{0%,100%{transform:rotate(-8deg);}50%{transform:rotate(8deg);}}
+  .alarm-screen .label{font-size:15px; letter-spacing:2px; text-transform:uppercase; opacity:0.85; font-weight:700;}
+  .alarm-screen .item-name{
+    font-family:var(--font-display); font-size:48px; line-height:1.1;
+    margin:14px 0; text-transform:uppercase; word-break:break-word;
+  }
+  .alarm-screen .since{font-family:var(--font-mono); font-size:16px; opacity:0.85; margin-bottom:30px;}
+  .alarm-screen .stop-btn{
+    background:#1a1410; color:#fff; border:none; border-radius:14px;
+    padding:18px 40px; font-family:var(--font-display); font-size:16px;
+    letter-spacing:0.5px; width:100%; max-width:320px;
+  }
+  .alarm-screen .queue{font-size:13px; opacity:0.75; margin-top:16px;}
+
+  /* ---------- BANNER PERMISSÃO ---------- */
+  .perm-banner{
+    background:var(--bg-2); border:1px solid var(--accent); border-radius:12px;
+    padding:12px 14px; font-size:13px; color:var(--paper-dim); margin-top:14px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .perm-banner button{
+    background:var(--accent); color:#1a1410; border:none; border-radius:8px;
+    padding:8px 12px; font-size:12.5px; font-weight:700; white-space:nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .card.crit{animation:none;}
+    .alarm-screen{animation:none;}
+    .alarm-screen .ico{animation:none;}
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header>
+    <div class="brand">
+      <h1>Retenção</h1>
+      <span class="clock" id="clock">--:--:--</span>
+    </div>
+    <p class="subtitle">Alarmes de validade dos itens da mesa</p>
+
+    <div class="stat-row">
+      <div class="stat ok"><div class="n" id="statOk">0</div><div class="l">No prazo</div></div>
+      <div class="stat warn"><div class="n" id="statWarn">0</div><div class="l">Atenção</div></div>
+      <div class="stat crit"><div class="n" id="statCrit">0</div><div class="l">Vencidos</div></div>
+    </div>
+
+    <div class="perm-banner" id="permBanner" style="display:none;">
+      <span>Ative as notificações para tocar o alarme mesmo com o app em segundo plano.</span>
+      <button id="permBtn">Ativar</button>
+    </div>
+
+    <button class="add-btn" id="openAdd">+ Novo alarme</button>
+  </header>
+
+  <div class="list" id="list"></div>
+</div>
+
+<!-- MODAL NOVO ALARME -->
+<div class="overlay" id="overlay">
+  <div class="sheet">
+    <h2>Novo alarme</h2>
+
+    <div class="field-label">Nome do item</div>
+    <input type="text" id="itemName" placeholder="Ex: Alface, Tomate, Carne..." maxlength="40" autocomplete="off">
+
+    <div class="field-label">Tempo padrão</div>
+    <div class="presets" id="presets">
+      <button class="preset-btn" data-min="15">15 min</button>
+      <button class="preset-btn" data-min="20">20 min</button>
+      <button class="preset-btn" data-min="30">30 min</button>
+      <button class="preset-btn" data-min="45">45 min</button>
+      <button class="preset-btn" data-min="60">1 h</button>
+      <button class="preset-btn" data-min="120">2 h</button>
+    </div>
+
+    <div class="field-label">Ou definir manualmente</div>
+    <div class="manual-row">
+      <input type="number" id="manualMin" placeholder="0" min="1" max="999" inputmode="numeric">
+      <span>minutos</span>
+    </div>
+
+    <div class="sheet-actions">
+      <button class="btn-secondary" id="cancelAdd">Cancelar</button>
+      <button class="btn-primary" id="confirmAdd" disabled>Criar alarme</button>
+    </div>
+  </div>
+</div>
+
+<!-- TELA DE ALARME TOCANDO -->
+<div class="alarm-screen" id="alarmScreen" style="display:none;">
+  <div class="ico">⏰</div>
+  <div class="label">Venceu agora</div>
+  <div class="item-name" id="alarmName">ITEM</div>
+  <div class="since" id="alarmSince">há 0s</div>
+  <button class="stop-btn" id="stopAlarm">Toquei • Descartar item</button>
+  <div class="queue" id="alarmQueue"></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  // ---------- ESTADO ----------
+  let items = [];          // {id, name, createdAt, durationMin, dueAt}
+  let ringingQueue = [];    // ids tocando agora
+  let selectedPresetMin = null;
+  const STORAGE_KEY = 'retencao_items_v1';
+
+  // ---------- ÁUDIO (beep gerado, sem precisar de arquivo externo) ----------
+  let audioCtx = null;
+  let alarmInterval = null;
+
+  function ensureAudioCtx(){
+    if (!audioCtx){
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function beep(){
+    try{
+      const ctx = ensureAudioCtx();
+      const now = ctx.currentTime;
+      [0, 0.18, 0.36].forEach((offset)=>{
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(880, now + offset);
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.35, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.15);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.16);
+      });
+    }catch(e){ /* contexto ainda não liberado, ignora */ }
+  }
+
+  function startAlarmSound(){
+    beep();
+    if (alarmInterval) clearInterval(alarmInterval);
+    alarmInterval = setInterval(beep, 900);
+    if (navigator.vibrate) navigator.vibrate([400,200,400,200,400]);
+  }
+
+  function stopAlarmSound(){
+    if (alarmInterval){ clearInterval(alarmInterval); alarmInterval = null; }
+  }
+
+  // ---------- PERSISTÊNCIA ----------
+  function save(){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); }catch(e){}
+  }
+  function load(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      items = raw ? JSON.parse(raw) : [];
+    }catch(e){ items = []; }
+  }
+
+  // ---------- NOTIFICAÇÕES ----------
+  let swRegistration = null;
+
+  function updatePermBanner(){
+    const banner = document.getElementById('permBanner');
+    if ('Notification' in window && Notification.permission !== 'granted'){
+      banner.style.display = 'flex';
+    } else {
+      banner.style.display = 'none';
+    }
+  }
+
+  document.getElementById('permBtn').addEventListener('click', async ()=>{
+    if ('Notification' in window){
+      await Notification.requestPermission();
+      updatePermBanner();
+    }
+  });
+
+  function notifyBackground(item){
+    if (swRegistration && swRegistration.active){
+      swRegistration.active.postMessage({ type:'SHOW_ALARM', id:item.id, nome:item.name });
+    } else if ('Notification' in window && Notification.permission === 'granted'){
+      new Notification('⏰ VENCEU: ' + item.name, { body:'Toque para abrir o app.' });
+    }
+  }
+
+  if ('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js')
+      .then((reg)=>{ swRegistration = reg; })
+      .catch(()=>{ /* offline na primeira carga: ok, segue sem SW */ });
+  }
+
+  // ---------- UTIL ----------
+  function fmtClock(ms){
+    const totalSec = Math.max(0, Math.round(ms/1000));
+    const h = Math.floor(totalSec/3600);
+    const m = Math.floor((totalSec%3600)/60);
+    const s = totalSec%60;
+    const pad = (n)=>String(n).padStart(2,'0');
+    return h>0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  }
+
+  function statusOf(item, now){
+    const remaining = item.dueAt - now;
+    if (remaining <= 0) return 'crit';
+    if (remaining <= 5*60*1000) return 'warn';
+    return 'ok';
+  }
+
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+  // ---------- RENDER ----------
+  function render(){
+    const now = Date.now();
+    const list = document.getElementById('list');
+    let ok=0, warn=0, crit=0;
+
+    if (items.length === 0){
+      list.innerHTML = `<div class="empty"><span class="big">🧊</span><p>Nenhum alarme ativo.</p><p>Toque em "Novo alarme" para começar.</p></div>`;
+    } else {
+      const sorted = [...items].sort((a,b)=>a.dueAt-b.dueAt);
+      list.innerHTML = sorted.map((item)=>{
+        const st = statusOf(item, now);
+        if (st==='ok') ok++; else if (st==='warn') warn++; else crit++;
+        const remaining = item.dueAt - now;
+        const timerText = remaining <= 0 ? 'VENCIDO' : fmtClock(remaining);
+        const created = new Date(item.createdAt);
+        const metaText = `Criado às ${String(created.getHours()).padStart(2,'0')}:${String(created.getMinutes()).padStart(2,'0')} • ${item.durationMin} min`;
+        return `
+          <div class="card ${st}" data-id="${item.id}">
+            <div class="info">
+              <div class="name">${escapeHtml(item.name)}</div>
+              <div class="meta">${metaText}</div>
+            </div>
+            <div class="timer">${timerText}</div>
+            <button class="del" data-del="${item.id}" aria-label="Remover">✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('statOk').textContent = ok;
+    document.getElementById('statWarn').textContent = warn;
+    document.getElementById('statCrit').textContent = crit;
+  }
+
+  function escapeHtml(str){
+    return str.replace(/[&<>"']/g, (c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // ---------- RELÓGIO + LOOP DE VERIFICAÇÃO ----------
+  function tickClock(){
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+':'+String(now.getSeconds()).padStart(2,'0');
+  }
+
+  function checkAlarms(){
+    const now = Date.now();
+    items.forEach((item)=>{
+      if (item.dueAt <= now && !item.notified){
+        item.notified = true;
+        ringingQueue.push(item.id);
+        notifyBackground(item);
+      }
+    });
+    save();
+    if (ringingQueue.length > 0 && document.getElementById('alarmScreen').style.display === 'none'){
+      showAlarmScreen();
+    }
+    render();
+  }
+
+  setInterval(()=>{ tickClock(); checkAlarms(); }, 1000);
+  tickClock();
+
+  // ---------- TELA DE ALARME ----------
+  let alarmShownAt = null;
+
+  function currentRingingItem(){
+    if (ringingQueue.length === 0) return null;
+    return items.find(i=>i.id === ringingQueue[0]) || null;
+  }
+
+  function showAlarmScreen(){
+    const item = currentRingingItem();
+    if (!item){
+      hideAlarmScreen();
+      return;
+    }
+    alarmShownAt = Date.now();
+    document.getElementById('alarmName').textContent = item.name;
+    document.getElementById('alarmScreen').style.display = 'flex';
+    updateQueueLabel();
+    startAlarmSound();
+  }
+
+  function updateQueueLabel(){
+    const extra = ringingQueue.length - 1;
+    document.getElementById('alarmQueue').textContent =
+      extra > 0 ? `+ ${extra} outro(s) alarme(s) na fila` : '';
+  }
+
+  function tickAlarmSince(){
+    if (ringingQueue.length === 0) return;
+    const item = currentRingingItem();
+    if (!item) return;
+    const elapsed = Math.max(0, Date.now() - item.dueAt);
+    const totalSec = Math.round(elapsed/1000);
+    let txt;
+    if (totalSec < 60){
+      txt = totalSec + 's';
+    } else {
+      txt = fmtClock(elapsed);
+    }
+    document.getElementById('alarmSince').textContent = 'venceu há ' + txt;
+  }
+  setInterval(tickAlarmSince, 1000);
+
+  function hideAlarmScreen(){
+    document.getElementById('alarmScreen').style.display = 'none';
+    stopAlarmSound();
+  }
+
+  document.getElementById('stopAlarm').addEventListener('click', ()=>{
+    const item = currentRingingItem();
+    if (item){
+      items = items.filter(i=>i.id !== item.id);
+      ringingQueue.shift();
+      save();
+      render();
+    }
+    stopAlarmSound();
+    if (ringingQueue.length > 0){
+      showAlarmScreen();
+    } else {
+      hideAlarmScreen();
+    }
+  });
+
+  // ---------- MODAL NOVO ALARME ----------
+  const overlay = document.getElementById('overlay');
+  const itemNameInput = document.getElementById('itemName');
+  const manualMinInput = document.getElementById('manualMin');
+  const confirmBtn = document.getElementById('confirmAdd');
+
+  function openModal(){
+    itemNameInput.value = '';
+    manualMinInput.value = '';
+    selectedPresetMin = null;
+    document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+    validateForm();
+    overlay.classList.add('show');
+    setTimeout(()=>itemNameInput.focus(), 250);
+    ensureAudioCtx(); // libera o áudio com gesto do usuário
+  }
+
+  function closeModal(){
+    overlay.classList.remove('show');
+  }
+
+  document.getElementById('openAdd').addEventListener('click', openModal);
+  document.getElementById('cancelAdd').addEventListener('click', closeModal);
+  overlay.addEventListener('click', (e)=>{ if (e.target === overlay) closeModal(); });
+
+  document.querySelectorAll('.preset-btn').forEach((btn)=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedPresetMin = parseInt(btn.dataset.min, 10);
+      manualMinInput.value = '';
+      validateForm();
+    });
+  });
+
+  manualMinInput.addEventListener('input', ()=>{
+    if (manualMinInput.value){
+      document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+      selectedPresetMin = null;
+    }
+    validateForm();
+  });
+
+  itemNameInput.addEventListener('input', validateForm);
+
+  function validateForm(){
+    const hasName = itemNameInput.value.trim().length > 0;
+    const hasTime = selectedPresetMin !== null || (manualMinInput.value && parseInt(manualMinInput.value,10) > 0);
+    confirmBtn.disabled = !(hasName && hasTime);
+  }
+
+  confirmBtn.addEventListener('click', ()=>{
+    const name = itemNameInput.value.trim();
+    const minutes = selectedPresetMin !== null ? selectedPresetMin : parseInt(manualMinInput.value, 10);
+    if (!name || !minutes) return;
+
+    const now = Date.now();
+    items.push({
+      id: uid(),
+      name,
+      createdAt: now,
+      durationMin: minutes,
+      dueAt: now + minutes*60*1000,
+      notified: false,
+    });
+    save();
+    render();
+    closeModal();
+  });
+
+  // ---------- REMOVER ITEM ----------
+  document.getElementById('list').addEventListener('click', (e)=>{
+    const delId = e.target.getAttribute('data-del');
+    if (delId){
+      items = items.filter(i=>i.id !== delId);
+      ringingQueue = ringingQueue.filter(id=>id !== delId);
+      save();
+      render();
+    }
+  });
+
+  // ---------- INIT ----------
+  load();
+  // recalcula notified para itens já vencidos ao recarregar a página, sem re-tocar tudo de uma vez
+  const now0 = Date.now();
+  items.forEach(i=>{ if (i.dueAt <= now0) i.notified = true; });
+  save();
+  render();
+  updatePermBanner();
+  if ('Notification' in window && Notification.permission === 'default'){
+    // não pede automaticamente: só quando o usuário tocar no banner, para não assustar
+  }
+
+})();
+</script>
+</body>
+</html>
